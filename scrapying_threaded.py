@@ -10,6 +10,7 @@ import datetime
 import concurrent.futures
 from concurrent.futures import ThreadPoolExecutor
 import threading
+from DrissionPage.errors import *
 
 
 # 创建失败日志文件
@@ -26,14 +27,18 @@ proceeded_lock = threading.Lock()
 
 # 对行业进行处理
 def process_industry(csv_file, browser):
+
+    print(f"线程启动 - 当前活跃线程数: {threading.active_count()}")
     
-    # 已经传入浏览器，对每一个线程都打开一个新的标签页对象
-    industry = os.path.basename(csv_file).replace('cleaned_', '').replace('.csv', '')
+    industry = os.path.basename(csv_file).replace('.csv', '')
     print(f"正在处理行业：{industry}")
     if not os.path.exists(f'pdf/{industry}'):
         os.makedirs(f'pdf/{industry}')
     
     df = pd.read_csv(csv_file, header=None)
+    if len(df) == len(os.listdir(f'pdf/{industry}')):
+        print(f"{industry}行业的所有文件已处理完毕，处理下一个行业")
+        return 1
     
     for _, row in df.iterrows():
         try:
@@ -45,15 +50,21 @@ def process_industry(csv_file, browser):
             
             # 检验是否需要处理
             if f'{code}' in proceeded_file:
-                print(f"已处理: {industry} {code} {name}")
-                return 'proceeded'
+                print(f"已处理: {industry}_{code}_{name}，获取下一个文件")
+                continue
             if f'{industry}_{code}_{name}.pdf' in os.listdir(f'pdf/{industry}'):
-                print(f"文件已存在: {industry}_{code}_{name}.pdf")
-                return 'exist'
+                print(f"文件已存在: {industry}_{code}_{name}.pdf,获取下一个文件")
+                continue
             
             # 开始处理验证码
             try:
-                down_page = browser.new_tab() 
+                try:
+                    down_page = browser.new_tab() 
+                except PageDisconnectedError as pdconnect_e:
+                    print(f"页面断开错误: {pdconnect_e} - 当前活跃线程数: {threading.active_count()}")
+                    co = ChromiumOptions().set_browser_path('C:\\Users\\admin\\AppData\\Local\\Google\\Chrome\\Application\\chrome.exe').auto_port()
+                    browser = Chromium(addr_or_opts=co)
+                    down_page = browser.new_tab()
                 down_page.get(turl)
                 # 找到验证码元素位置，对验证码进行截图
                 captcha_ele = down_page.ele('@id=validate-code',timeout=2)
@@ -71,17 +82,15 @@ def process_industry(csv_file, browser):
                         with proceeded_lock:
                             with open('proceeded_file.csv','a+', encoding='utf-8') as f:
                                 f.write(f'{industry},{code},{name},{turl},"{failed_reason.replace("\n","")}"\n')
-                        print(f"下载失败: {failed_reason.replace('\n','')}")
-                        down_page.close()
-                        return 'private'
+                        print(f"下载失败: {industry}_{code}_{name}_{failed_reason.replace('\n','')}")
+                        continue
               
                 except Exception as failed_e:
                     with proceeded_lock:
                         with open('proceeded_file.csv','a+', encoding='utf-8') as f:
                             f.write(f'{industry},{code},{name},{turl},"{failed_e}"\n')
-                    print(f"下载失败: {failed_e}")
-                    down_page.close()
-                    return 'failed'
+                    print(f"下载失败: {industry}_{code}_{name}_{failed_e}")
+                    continue
 
             # 使用ddddocr生成验证结果
             ocr = DdddOcr()
@@ -93,21 +102,22 @@ def process_industry(csv_file, browser):
 
             # 获取"下载标准"按钮
             download_button = down_page.ele('@id=download-btn')
+            print(f"正在下载: {industry}_{code}_{name}.pdf")
             download_button.click.to_download(save_path=f'pdf/{industry}', rename=f"{industry}_{code}_{name}.pdf")
             with proceeded_lock:
                 with open('proceeded_file.csv','a+', encoding='utf-8') as f:
                     f.write(f'{industry},{code},{name},{turl},"下载成功"\n')
+                print(f'{industry},{code},{name},"下载成功"')
             try:
                 down_page.wait.download_done()
-            except Exception as timeout_e:
+            except Exception as e:
                 # 捕获下载超时异常
                 if "timeout" in str(e).lower():
                     print(f"下载超时: {industry} {code} {name}")
                     with proceeded_lock:
                         with open('proceeded_file.csv','a+', encoding='utf-8') as f:
                             f.write(f'{industry},{code},{name},{turl},"下载超时"\n')
-                    down_page.close()
-                    return 'timeout'
+                    continue
                 else:
                     raise
 
@@ -118,16 +128,17 @@ def process_industry(csv_file, browser):
                 with open('failed_downloads.log', 'a+', encoding='utf-8') as f:
                     f.write(f'{timestamp},{industry},{code},{name},{turl},"{str(e)}"\n')
         finally:
-
-            if 'down_page' in locals():
-                    down_page.close()
+            try:
+                down_page.close()
+            except Exception as close_e:
+                pass
             time.sleep(random.uniform(0.1, 1))  # 增加延迟避免频繁请求
 
 
 # 主线程部分修改为
 with ThreadPoolExecutor(max_workers=5) as executor:
     proceeded_file = pd.read_csv('proceeded_file.csv', header=None, encoding='utf-8')[1].tolist() if os.path.exists('proceeded_file.csv') else []
-    csv_files = glob.glob('D:\\code\\hangye_standard\\data_for_url\\cleaned_*.csv')
+    csv_files = glob.glob('D:\\code\\hangye_standard\\urls_new\\*.csv')
     co = ChromiumOptions().set_browser_path('C:\\Users\\admin\\AppData\\Local\\Google\\Chrome\\Application\\chrome.exe').auto_port()
     browser = Chromium(addr_or_opts=co)
     futures = [executor.submit(process_industry, csv_file, browser) for csv_file in csv_files]
@@ -136,6 +147,9 @@ with ThreadPoolExecutor(max_workers=5) as executor:
             future.result()
         except Exception as e:
             print(f"行业处理出错: {str(e)}")
+    
+    active_threads = threading.active_count()
+
     # 最后关闭浏览器
     browser.quit()
 

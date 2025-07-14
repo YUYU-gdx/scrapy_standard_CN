@@ -13,8 +13,8 @@ with open('industries.txt', 'r', encoding='utf-8') as f:
 
 for industry in industries:
     print(f"正在处理行业: {industry}")
-    if os.path.exists(f"{industry}.csv"):
-        print(f"文件 {industry}.csv 已存在，跳过处理")
+    if os.path.exists(f"jsons/{industry}.json"):
+        print(f"文件 {industry}.json 已存在，跳过处理")
         continue
     
     # 对该分类进行首次尝试，得到总页数
@@ -84,23 +84,34 @@ for industry in industries:
                         pass
             # 处理pk字段
             if 'pk' in record and record['pk']:
-                record['pk'] = f"https://hbba.sacinfo.org.cn/stdDetail/{record['pk']}"
+                record['pk'] = f"https://hbba.sacinfo.org.cn/portal/online/{record['pk']}"
+        
+        # 保存为JSON文件
+        os.makedirs('jsons', exist_ok=True)
+        json_file = os.path.join('jsons', f"{data['industry']}.json")
+        
+        # 如果是第一页，创建新文件；否则追加到现有文件
+        if page_num == 1:
+            with open(json_file, 'w', encoding='utf-8') as f:
+                json.dump(records, f, ensure_ascii=False, indent=2)
+        else:
+            # 读取现有JSON数据
+            existing_data = []
+            if os.path.exists(json_file):
+                with open(json_file, 'r', encoding='utf-8') as f:
+                    existing_data = json.load(f)
+            
+            # 合并数据并保存
+            existing_data.extend(records)
+            with open(json_file, 'w', encoding='utf-8') as f:
+                json.dump(existing_data, f, ensure_ascii=False, indent=2)
         
         # 收集所有可能的字段名
         all_fieldnames = set()
         for record in records:
             all_fieldnames.update(record.keys())
         
-        # 如果是第一页，写入表头
-        if page_num == 1:
-            with open(f"{data['industry']}.csv", 'w', encoding='utf-8', newline='') as f:
-                writer = csv.DictWriter(f, fieldnames=all_fieldnames)
-                writer.writeheader()
         
-        # 追加写入数据
-        with open(f"{data['industry']}.csv", 'a', encoding='utf-8', newline='') as f:
-            writer = csv.DictWriter(f, fieldnames=all_fieldnames)
-            writer.writerows(records)
 
         time.sleep(random.uniform(0.1,1))
         print(f"已处理第{page_num}页数据")

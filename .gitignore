@@ -1,10 +1,13 @@
-# Python-generated files
-__pycache__/
-*.py[oc]
-build/
-dist/
-wheels/
-*.egg-info
+pdf/
+jsons/
+likely/
+demo/
+information/
+data_for_url/
+cleaned/
+test/
+urls_new/
 
-# Virtual environments
-.venv
+*.csv
+*.log
+*.crdownload

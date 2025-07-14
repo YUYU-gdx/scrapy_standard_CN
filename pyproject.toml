@@ -1,7 +1,17 @@
 [project]
-name = "scrapy-standard"
+name = "hangye-standard"
 version = "0.1.0"
 description = "Add your description here"
 readme = "README.md"
-requires-python = ">=3.12"
-dependencies = []
+requires-python = ">=3.9"
+dependencies = [
+    "beautifulsoup4>=4.13.4",
+    "ddddocr",
+    "drissionpage>=4.1.0.18",
+    "pandas>=2.3.1",
+    "pdfplumber>=0.11.7",
+    "pymupdf>=1.26.3",
+    "pypdf2>=3.0.1",
+    "requests>=2.32.4",
+    "selenium>=4.34.1",
+]

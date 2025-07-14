@@ -1,0 +1,9 @@
+{
+  "primary_columns": ["pk", "industry", "recordDate", "issueDate", "chargeDept", "actDate", "chName", "code"],
+  "field_aliases": {
+    "pk": "turl",
+    "industry": "行业",
+    "chargeDept": "部门",
+    "chName": "name"
+  }
+}
