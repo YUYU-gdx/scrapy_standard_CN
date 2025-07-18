@@ -32,21 +32,28 @@ def process_industry(csv_file, browser):
     
     industry = os.path.basename(csv_file).replace('.csv', '')
     print(f"正在处理行业：{industry}")
-    if not os.path.exists(f'pdf/{industry}'):
-        os.makedirs(f'pdf/{industry}')
+    pdf_base = 'd:/code/hangye_standard/pdf'  # 明确指定PDF保存路径
+    if not os.path.exists(f'{pdf_base}/{industry}'):
+        os.makedirs(f'{pdf_base}/{industry}')
     
     df = pd.read_csv(csv_file, header=None)
     if len(df) == len(os.listdir(f'pdf/{industry}')):
         print(f"{industry}行业的所有文件已处理完毕，处理下一个行业")
         return 1
+    ignore_ind = []
+    if industry in ignore_ind:
+        print(f"{industry}行业已处理完毕，处理下一个行业")
+        return 2
     
     for _, row in df.iterrows():
         try:
             # 对每一个线程初始化：标签页、必要信息——code、name、turl
 
-            code = str(row.iloc[7]).replace(" ","_").replace("/","_")
-            name = str(row.iloc[6]).replace(" ","_").replace("/","_").replace(":","_").replace("\n","").replace(",","")
-            turl = str(row.iloc[0])
+            # 使用线程锁保护变量赋值
+            with proceeded_lock:
+                code = str(row.iloc[7]).replace(" ","_").replace("/","_").replace(":","_").replace("\\","")
+                name = str(row.iloc[6]).replace(" ","_").replace("/","_").replace(":","_").replace("\n","").replace(",","")
+                turl = str(row.iloc[0])
             
             # 检验是否需要处理
             if f'{code}' in proceeded_file:
@@ -103,11 +110,14 @@ def process_industry(csv_file, browser):
             # 获取"下载标准"按钮
             download_button = down_page.ele('@id=download-btn')
             print(f"正在下载: {industry}_{code}_{name}.pdf")
-            download_button.click.to_download(save_path=f'pdf/{industry}', rename=f"{industry}_{code}_{name}.pdf")
+            # 使用线程锁保护下载操作
+            with proceeded_lock:
+                download_button.click.to_download(save_path=f'{pdf_base}/{industry}', rename=f"{industry}_{code}_{name}.pdf")
+            
             with proceeded_lock:
                 with open('proceeded_file.csv','a+', encoding='utf-8') as f:
                     f.write(f'{industry},{code},{name},{turl},"下载成功"\n')
-                print(f'{industry},{code},{name},"下载成功"')
+                print(f'下载成功：{industry},{code},{name}')
             try:
                 down_page.wait.download_done()
             except Exception as e:
@@ -137,7 +147,9 @@ def process_industry(csv_file, browser):
 
 # 主线程部分修改为
 with ThreadPoolExecutor(max_workers=5) as executor:
-    proceeded_file = pd.read_csv('proceeded_file.csv', header=None, encoding='utf-8')[1].tolist() if os.path.exists('proceeded_file.csv') else []
+    # 使用线程锁保护 proceeded_file 的读取
+    with proceeded_lock:
+        proceeded_file = pd.read_csv('proceeded_file.csv', header=None, encoding='utf-8')[1].tolist() if os.path.exists('proceeded_file.csv') else []
     csv_files = glob.glob('D:\\code\\hangye_standard\\urls_new\\*.csv')
     co = ChromiumOptions().set_browser_path('C:\\Users\\admin\\AppData\\Local\\Google\\Chrome\\Application\\chrome.exe').auto_port()
     browser = Chromium(addr_or_opts=co)
@@ -152,4 +164,3 @@ with ThreadPoolExecutor(max_workers=5) as executor:
 
     # 最后关闭浏览器
     browser.quit()
-
